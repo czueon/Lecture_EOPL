@@ -1,0 +1,25 @@
+module m1
+    interface ((m : [opaque t  z : t]) => [w : from m take t])
+    body
+        module_proc (m : [opaque t  z : t])
+            [w = from m take z]
+
+module m2
+    interface ((p : [v : int]) => [transparent t = int  z : t])
+    body
+        module_proc (p : [v : int])
+            [type t = int  z = from p take v]
+
+module m3
+    interface [v : int]
+    body [v = 33]
+
+module m23
+    interface [transparent t = int z : t]
+    body (m2 m3)
+
+module r
+    interface [w : int]
+    body (m1 m23)
+
+from r take w

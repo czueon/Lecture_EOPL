@@ -72,6 +72,16 @@ executables:
     - -with-rtsopts=-N
     dependencies:
     - ch8    
+  exercise826-exe:
+    main:                Main.hs
+    source-dirs:         
+    - app/exercise_8_26
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - -with-rtsopts=-N
+    dependencies:
+    - ch8    
 
 tests:
   simplemodules-test:
@@ -101,6 +111,17 @@ tests:
     source-dirs:         
     - test/procmodules
     - app/procmodules
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - -with-rtsopts=-N
+    dependencies:
+    - ch8   
+  exercise826-test:
+    main:                Spec.hs
+    source-dirs:         
+    - test/exercise_8_26
+    - app/exercise_8_26
     ghc-options:
     - -threaded
     - -rtsopts
