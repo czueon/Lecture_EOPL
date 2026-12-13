@@ -15,8 +15,8 @@ typeCheck program =
 add_module_defns_to_tyenv :: [ ModuleDef ] -> TyEnv -> Either_ String TyEnv
 add_module_defns_to_tyenv [] tyenv = _Right tyenv
 add_module_defns_to_tyenv (ModuleDef m iface mbody : moddefs) tyenv = 
-  do actual_iface <- interface_of mbody tyenv                 -- important!
-     isSubIface <- sub_iface actual_iface iface tyenv
+  do (actual_iface, tyenv1) <- interface_of mbody tyenv                 -- important!
+     isSubIface <- sub_iface actual_iface iface tyenv1
      if isSubIface                                            -- important!
      then 
         do  iface' <- expand_iface m iface tyenv               -- important!
@@ -27,30 +27,43 @@ add_module_defns_to_tyenv (ModuleDef m iface mbody : moddefs) tyenv =
                    ++ "\n  actual interface: " ++ show actual_iface
                   
 
-interface_of :: ModuleBody -> TyEnv -> Either_ String Interface 
+interface_of :: ModuleBody -> TyEnv -> Either_ String (Interface, TyEnv) 
 interface_of (DefnsModuleBody defs) tyenv = 
   do decls <- defns_to_decls defs tyenv
-     _Right $ SimpleIface decls
+     _Right (SimpleIface decls, tyenv)
 interface_of (VarModuleBody mname) tyenv =
-  lookup_module_name_in_tyenv tyenv mname
-interface_of (AppModuleBody mfname margname) tyenv =
-  do fniface <- lookup_module_name_in_tyenv tyenv mfname 
-     argiface <- lookup_module_name_in_tyenv tyenv margname
+  do iface <- lookup_module_name_in_tyenv tyenv mname
+     _Right (iface, tyenv)
+interface_of (AppModuleBody mfbody margbody) tyenv =
+  do (fniface, tyenv1) <- interface_of mfbody tyenv
+     (margname, tyenv2) <- name_module_body margbody tyenv1
+     argiface <- lookup_module_name_in_tyenv tyenv2 margname
      case fniface of
        SimpleIface decls -> 
-         _Left $ "attempt to apply non-parameterized module: " ++ show mfname
+         _Left $ "attempt to apply non-parameterized module: " ++ show mfbody
        ProcIface mname iface1 iface2 ->
-         do b <- sub_iface argiface iface1 tyenv 
+         do b <- sub_iface argiface iface1 tyenv2
             if b
-            then _Right $ rename_in_iface iface2 mname margname
-            else _Left $ "bad module application : " ++ mfname ++ " " ++ margname ++ "\n"
+            then _Right (rename_in_iface iface2 mname margname, tyenv2)
+            else _Left $ "bad module application : " ++ show mfbody ++ " " ++ margname ++ "\n"
                           ++ "actual interface: " ++ show argiface ++ "\n"
                           ++ "expected interface: " ++ show iface1
 interface_of (ProcModuleBody mname iface mbody) tyenv =
   do  expandediface <- expand_iface mname iface tyenv
-      bodyiface <- interface_of mbody
-                    (extend_tyenv_with_module mname expandediface tyenv)
-      _Right $ ProcIface mname iface bodyiface
+      (bodyiface, tyenv1) <- interface_of mbody (extend_tyenv_with_module mname expandediface tyenv)
+      bodyiface' <- inline_fresh_in_iface bodyiface tyenv1
+      _Right (ProcIface mname iface bodyiface', keep_fresh_modules tyenv1 mname tyenv)
+
+
+name_module_body :: ModuleBody -> TyEnv -> Either_ String (Identifier, TyEnv)
+name_module_body (VarModuleBody mname) tyenv = _Right (mname, tyenv)
+name_module_body mbody tyenv =
+  do  (iface, tyenv1) <- interface_of mbody tyenv
+      newNum <- _fresh
+      let newname = "m$" ++ show newNum
+      expandediface <- expand_iface newname iface tyenv1
+      _Right (newname, extend_tyenv_with_module newname expandediface tyenv1)
+
 
 defns_to_decls :: [ Definition ] -> TyEnv -> Either_ String [ Declaration ]
 defns_to_decls [] tyenv = _Right []
@@ -238,6 +251,39 @@ expand_decls m (TransparentTypeDecl x ty : decls) internal_tyenv =
      let new_internal_env = extend_tyenv_with_type x expanded_type internal_tyenv
      decls' <- expand_decls m decls new_internal_env
      _Right $ TransparentTypeDecl x expanded_type : decls'
+
+
+inline_fresh_in_iface :: Interface -> TyEnv -> Either_ String Interface
+inline_fresh_in_iface (SimpleIface decls) tyenv =
+  do decls' <- inline_fresh_in_decls decls tyenv
+     _Right $ SimpleIface decls'
+inline_fresh_in_iface (ProcIface mname iface1 iface2) tyenv =
+  do iface1' <- inline_fresh_in_iface iface1 tyenv
+     iface2' <- inline_fresh_in_iface iface2 tyenv
+     _Right $ ProcIface mname iface1' iface2'
+
+inline_fresh_in_decls :: [Declaration] -> TyEnv -> Either_ String [Declaration]
+inline_fresh_in_decls [] tyenv = _Right []
+inline_fresh_in_decls (ValDecl x ty : decls) tyenv =
+  do ty' <- inline_fresh_in_type ty tyenv
+     decls' <- inline_fresh_in_decls decls tyenv
+     _Right $ ValDecl x ty' : decls'
+inline_fresh_in_decls (OpaqueTypeDecl x : decls) tyenv =
+  do decls' <- inline_fresh_in_decls decls tyenv
+     _Right $ OpaqueTypeDecl x : decls'
+inline_fresh_in_decls (TransparentTypeDecl x ty : decls) tyenv =
+  do ty' <- inline_fresh_in_type ty tyenv
+     decls' <- inline_fresh_in_decls decls tyenv
+     _Right $ TransparentTypeDecl x ty' : decls'
+
+inline_fresh_in_type :: Type -> TyEnv -> Either_ String Type
+inline_fresh_in_type (TyQualified m t) tyenv
+  | is_fresh_name m = lookup_qualified_type_in_tyenv m t tyenv
+inline_fresh_in_type (TyFun ty1 ty2) tyenv =
+  do ty1' <- inline_fresh_in_type ty1 tyenv
+     ty2' <- inline_fresh_in_type ty2 tyenv
+     _Right $ TyFun ty1' ty2'
+inline_fresh_in_type ty tyenv = _Right ty
 
 
 -- Utilities

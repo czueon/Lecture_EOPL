@@ -60,6 +60,16 @@ lookup_type_name_in_tyenv tname (Extend_tyenv _ _ tyenv) =
 lookup_type_name_in_tyenv tname (Extend_tyenv_with_module _ _ tyenv) =
   lookup_type_name_in_tyenv tname tyenv
 
+
+is_fresh_name :: Identifier -> Bool
+is_fresh_name m = take 2 m == "m$"
+
+keep_fresh_modules :: TyEnv -> Identifier -> TyEnv -> TyEnv
+keep_fresh_modules (Extend_tyenv_with_module m iface tyenv1) mname tyenv
+  | m == mname = tyenv
+  | otherwise  = extend_tyenv_with_module m iface (keep_fresh_modules tyenv1 mname tyenv)
+keep_fresh_modules _ mname tyenv = tyenv
+
 lookup_module_name_in_tyenv :: TyEnv -> Identifier -> Either_ String Interface
 lookup_module_name_in_tyenv Empty_tyenv mod_var = 
   _Left $ "lookup_module_name_in_tyenv: " ++ mod_var ++ " not found"

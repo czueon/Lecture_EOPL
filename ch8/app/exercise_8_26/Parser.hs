@@ -75,8 +75,11 @@ parserSpec = ParserSpec
       rule "ModuleBody -> identifier" (\rhs -> 
         return $ toASTModuleBody $ VarModuleBody (getText rhs 1)),
 
-      rule "ModuleBody -> ( identifier identifier )" (\rhs -> 
-        return $ toASTModuleBody $ AppModuleBody (getText rhs 2) (getText rhs 3)),
+      rule "ModuleBody -> ( ModuleBody ModuleBody )" (\rhs ->
+        return $ toASTModuleBody $ 
+                    AppModuleBody
+                      (fromASTModuleBody (get rhs 2))
+                        (fromASTModuleBody (get rhs 3)) ),
 
       rule "ZeroOrMoreDefinition -> " (\rhs -> return $ toASTDefinitionList []),
 
@@ -138,10 +141,10 @@ parserSpec = ParserSpec
     ],
     
     baseDir        = "./",
-    actionTblFile  = "action_table_procmodules.txt",
-    gotoTblFile    = "goto_table_procmodules.txt",
-    grammarFile    = "prod_rules_procmodules.txt",
-    parserSpecFile = "mygrammar_procmodules.grm",
+    actionTblFile  = "action_table_exercise_8_26.txt",
+    gotoTblFile    = "goto_table_exercise_8_26.txt",
+    grammarFile    = "prod_rules_exercise_8_26.txt",
+    parserSpecFile = "mygrammar_exercise_8_26.grm",
     genparserexe   = "yapb-exe"
   }
 

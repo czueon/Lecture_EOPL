@@ -15,7 +15,7 @@ data ModuleBody =
     DefnsModuleBody [ Definition ] 
   | ProcModuleBody Identifier Interface ModuleBody 
   | VarModuleBody Identifier
-  | AppModuleBody Identifier Identifier
+  | AppModuleBody ModuleBody ModuleBody
   deriving Show
 
 data Interface = 
